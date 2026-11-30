@@ -27,6 +27,9 @@ device builds and packages them as an `.ipa`
   SDK with `xcrun`), and so do running, signing and the commands.
   `labelle run --platform=ios` on Windows or Linux refuses with "the iOS
   simulator requires macOS". `labelle ios doctor` tells you what is missing.
+- **Zig:** 0.17.1. labelle-cli builds the provider tool with the project's
+  Zig, so a project on Zig 0.16 must stay on labelle-ios v0.2.0 (the
+  `zig-0.16` branch).
 
 ## Project setup
 
