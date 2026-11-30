@@ -259,7 +259,7 @@ with tempfile.TemporaryDirectory(prefix='labelle-ios-provider-') as temp:
     (project / 'providers').mkdir(parents=True)
     (project / 'art').mkdir()
     (project / 'art/icon.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'FAKE-ICON')
-    dep = f'.{{ .name = "ios", .repo = "local:{repo.as_posix()}", .version = "0.2.0" }}'
+    dep = f'.{{ .name = "ios", .repo = "local:{repo.as_posix()}", .version = "0.3.0" }}'
     (project / 'project.labelle').write_text(
         f'.{{ .name = "game", .title = "Fixture Game", .zig_version = "{version}", .backend = .sokol, '
         f'.app_icon = "art/icon.png", .plugins = .{{ {dep} }}, '
@@ -665,7 +665,7 @@ with tempfile.TemporaryDirectory(prefix='labelle-ios-provider-') as temp:
         manifest = capped / 'plugin.labelle'
         manifest.write_text(manifest.read_text().replace('">=1.3.0 <1.7.0"', '">=1.3.0 <1.6.0"'))
         pinned = (project / 'project.labelle').read_text()
-        capped_dep = f'.{{ .name = "ios", .repo = "local:{capped.as_posix()}", .version = "0.2.0" }}'
+        capped_dep = f'.{{ .name = "ios", .repo = "local:{capped.as_posix()}", .version = "0.3.0" }}'
         (project / 'project.labelle').write_text(pinned.replace(dep, capped_dep))
         (project / 'labelle.lock').write_text(f'.{{ .plugins = .{{ {capped_dep} }} }}')
         _, out = run('build', '--platform=ios', ok=False)
