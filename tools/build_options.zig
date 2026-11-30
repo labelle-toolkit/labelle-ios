@@ -90,7 +90,7 @@ test "the device env_file is what the CLI's build_options decoder takes" {
 }
 
 fn hookContext(wire: []const u8, env_file: ?[]const u8) contract.Context {
-    const root = if (@import("builtin").os.tag == .windows) "C:/p" else "/p";
+    const root = if (@import("builtin").target.os.tag == .windows) "C:/p" else "/p";
     return .{
         .contract_version = wire,
         .invocation = .{ .kind = .hook, .id = "device", .step = .build, .phase = .before },

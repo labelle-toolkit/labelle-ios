@@ -104,7 +104,7 @@ pub const install_clt = "xcode-select --install";
 
 fn firstLine(text: []const u8) []const u8 {
     const t = std.mem.trim(u8, text, " \t\r\n");
-    return t[0 .. std.mem.indexOfScalar(u8, t, '\n') orelse t.len];
+    return t[0 .. std.mem.findScalar(u8, t, '\n') orelse t.len];
 }
 
 /// Run every probe. Allocations borrow from `a`.
@@ -131,11 +131,11 @@ pub fn detect(a: std.mem.Allocator, exec: Exec, o: Options) ![]Check {
     // Xcode, not the Command Line Tools: only Xcode has the iOS SDKs and simctl.
     const selected = exec.run(a, &.{ "xcode-select", "-p" });
     const dev_dir = if (selected) |r| (if (r.ok) std.mem.trim(u8, r.stdout, " \t\r\n") else null) else null;
-    const xcode_ok = if (dev_dir) |d| std.mem.indexOf(u8, d, ".app/Contents/Developer") != null else false;
+    const xcode_ok = if (dev_dir) |d| std.mem.find(u8, d, ".app/Contents/Developer") != null else false;
     var xcode_detail: ?[]const u8 = dev_dir;
     if (xcode_ok) {
         if (exec.run(a, &.{ "xcodebuild", "-version" })) |v| {
-            if (v.ok) xcode_detail = try std.fmt.allocPrint(a, "{s} ({s})", .{ firstLine(v.stdout), dev_dir.? });
+            if (v.ok) xcode_detail = try a.print("{s} ({s})", .{ firstLine(v.stdout), dev_dir.? });
         }
     }
     try checks.append(a, .{
@@ -200,11 +200,11 @@ pub fn detect(a: std.mem.Allocator, exec: Exec, o: Options) ![]Check {
     };
     try checks.append(a, .{
         .id = "simulator_runtime",
-        .name = try std.fmt.allocPrint(a, "iOS simulator runtime ({s}+)", .{o.minimum_ios}),
+        .name = try a.print("iOS simulator runtime ({s}+)", .{o.minimum_ios}),
         .required = o.destination == .simulator,
         .ok = runtime_ok,
         .detail = runtime_detail,
-        .hint = try std.fmt.allocPrint(a, "install an iOS {s}+ simulator runtime (Xcode > Settings > Components)", .{o.minimum_ios}),
+        .hint = try a.print("install an iOS {s}+ simulator runtime (Xcode > Settings > Components)", .{o.minimum_ios}),
         .fix = download_runtime,
     });
 
@@ -246,7 +246,7 @@ pub fn detect(a: std.mem.Allocator, exec: Exec, o: Options) ![]Check {
             .ok = known,
             .detail = name,
             .hint = if (name) |n|
-                try std.fmt.allocPrint(a, "backend '{s}' is not known to build iOS (labelle-sokol does: .backend = .sokol); the build will say if it cannot", .{n})
+                try a.print("backend '{s}' is not known to build iOS (labelle-sokol does: .backend = .sokol); the build will say if it cannot", .{n})
             else
                 "project.labelle names no .backend (labelle-sokol builds iOS: .backend = .sokol)",
         });
@@ -256,7 +256,7 @@ pub fn detect(a: std.mem.Allocator, exec: Exec, o: Options) ![]Check {
     if (o.destination == .device) {
         var identity_ok = false;
         if (o.identity) |want| if (exec.run(a, &.{ "security", "find-identity", "-v", "-p", "codesigning" })) |r| {
-            identity_ok = r.ok and std.mem.indexOf(u8, r.stdout, want) != null;
+            identity_ok = r.ok and std.mem.find(u8, r.stdout, want) != null;
         };
         try checks.append(a, .{
             .id = "signing_identity",
@@ -317,7 +317,7 @@ pub fn capability(a: std.mem.Allocator, checks: []const Check) !Capability {
         .size_mb = 0,
         .action = null,
         .detail = c.detail,
-        .hint = if (c.ok) null else if (c.fix) |fix| try std.fmt.allocPrint(a, "{s} (run: {s})", .{ c.hint.?, fix }) else c.hint,
+        .hint = if (c.ok) null else if (c.fix) |fix| try a.print("{s} (run: {s})", .{ c.hint.?, fix }) else c.hint,
     };
     return .{ .ok = summarize(checks).failures == 0, .items = items };
 }
@@ -455,16 +455,16 @@ test "doctor: the Command Line Tools and an unaccepted license fail with the exa
     var out: std.Io.Writer.Allocating = .init(a);
     try writeReport(checks, true, &out.writer);
     const text = out.written();
-    try std.testing.expect(std.mem.indexOf(u8, text, "[ FAIL ] Xcode selected") != null);
-    try std.testing.expect(std.mem.indexOf(u8, text, "--fix: nothing is fixed automatically") != null);
-    try std.testing.expect(std.mem.indexOf(u8, text, "    " ++ select_xcode ++ "\n") != null);
-    try std.testing.expect(std.mem.indexOf(u8, text, "    " ++ accept_license ++ "\n") != null);
+    try std.testing.expect(std.mem.find(u8, text, "[ FAIL ] Xcode selected") != null);
+    try std.testing.expect(std.mem.find(u8, text, "--fix: nothing is fixed automatically") != null);
+    try std.testing.expect(std.mem.find(u8, text, "    " ++ select_xcode ++ "\n") != null);
+    try std.testing.expect(std.mem.find(u8, text, "    " ++ accept_license ++ "\n") != null);
 
     // The JSON puts the command in the hint; the capability fails.
     const cap = try capability(a, checks);
     try std.testing.expect(!cap.ok);
     for (cap.items) |item| if (std.mem.eql(u8, item.id, "license")) {
-        try std.testing.expect(std.mem.indexOf(u8, item.hint.?, accept_license) != null);
+        try std.testing.expect(std.mem.find(u8, item.hint.?, accept_license) != null);
         try std.testing.expect(!item.fixable);
     };
 }
@@ -513,5 +513,5 @@ test "doctor: an unknown backend warns, a non-macOS host fails at once" {
     try std.testing.expect(!other[0].ok);
     var out: std.Io.Writer.Allocating = .init(a);
     try writeReport(other, true, &out.writer);
-    try std.testing.expect(std.mem.indexOf(u8, out.written(), "--fix: nothing to fix automatically") != null);
+    try std.testing.expect(std.mem.find(u8, out.written(), "--fix: nothing to fix automatically") != null);
 }

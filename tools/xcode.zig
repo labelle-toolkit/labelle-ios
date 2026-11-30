@@ -72,21 +72,21 @@ const Id = enum(u32) {
 
     fn hex(id: u32) [24]u8 {
         var out: [24]u8 = undefined;
-        _ = std.fmt.bufPrint(&out, "1ABE11E0{X:0>16}", .{id}) catch unreachable;
+        _ = std.mem.print(&out, "1ABE11E0{X:0>16}", .{id}) catch unreachable;
         return out;
     }
 };
 
 fn idOf(id: Id) [24]u8 {
-    return Id.hex(@intFromEnum(id));
+    return Id.hex(@backingInt(id));
 }
 
 fn resourceRef(i: usize) [24]u8 {
-    return Id.hex(@intFromEnum(Id.resource_base) + 2 * @as(u32, @intCast(i)));
+    return Id.hex(@backingInt(Id.resource_base) + 2 * @as(u32, @intCast(i)));
 }
 
 fn resourceBuild(i: usize) [24]u8 {
-    return Id.hex(@intFromEnum(Id.resource_base) + 2 * @as(u32, @intCast(i)) + 1);
+    return Id.hex(@backingInt(Id.resource_base) + 2 * @as(u32, @intCast(i)) + 1);
 }
 
 /// A pbxproj string: bare when it is only `[A-Za-z0-9_./$]`, else quoted.
@@ -107,7 +107,7 @@ fn str(w: *std.Io.Writer, s: []const u8) !void {
 }
 
 fn strFmt(a: std.mem.Allocator, w: *std.Io.Writer, comptime fmt: []const u8, args: anytype) !void {
-    const text = try std.fmt.allocPrint(a, fmt, args);
+    const text = try a.print(fmt, args);
     defer a.free(text);
     try str(w, text);
 }
@@ -289,7 +289,7 @@ fn copyTree(a: std.mem.Allocator, io: std.Io, src: []const u8, dst: []const u8) 
 /// One path component: non-empty, no separator, not `.` or `..`.
 pub fn plainName(name: []const u8) bool {
     if (name.len == 0 or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
-    return std.mem.indexOfAny(u8, name, "/\\\x00") == null;
+    return std.mem.findAny(u8, name, "/\\\x00") == null;
 }
 
 /// Write `<out>/<Name>.xcodeproj` and `<out>/<Name>/`, replacing an earlier
@@ -304,7 +304,7 @@ pub fn write(a: std.mem.Allocator, io: std.Io, in: WriteInputs) ![]const u8 {
         std.debug.print("labelle-ios: '{s}' is not usable as the Xcode project name (empty, '.', '..' or a path)\n", .{p.name});
         return error.InvalidAppName;
     }
-    const xcodeproj = try std.fs.path.join(a, &.{ in.out_dir, try std.fmt.allocPrint(a, "{s}.xcodeproj", .{p.name}) });
+    const xcodeproj = try std.fs.path.join(a, &.{ in.out_dir, try a.print("{s}.xcodeproj", .{p.name}) });
     const files = try std.fs.path.join(a, &.{ in.out_dir, p.name });
     try cwd.deleteTree(io, xcodeproj);
     try cwd.deleteTree(io, files);
@@ -384,18 +384,18 @@ test "pbxproj: no team, a simulator build, names that need quoting" {
     p.resources = &.{};
     const got = try pbxproj(a, p);
     defer a.free(got);
-    try std.testing.expect(std.mem.indexOf(u8, got, "DEVELOPMENT_TEAM") == null);
-    try std.testing.expect(std.mem.indexOf(u8, got, "SUPPORTED_PLATFORMS = iphonesimulator;") != null);
-    try std.testing.expect(std.mem.indexOf(u8, got, "path = \"My-Game.app\";") != null);
-    try std.testing.expect(std.mem.indexOf(u8, got, "path = \"my game\";") != null);
-    try std.testing.expect(std.mem.indexOf(u8, got, "INFOPLIST_FILE = \"My-Game/Info.plist\";") != null);
+    try std.testing.expect(std.mem.find(u8, got, "DEVELOPMENT_TEAM") == null);
+    try std.testing.expect(std.mem.find(u8, got, "SUPPORTED_PLATFORMS = iphonesimulator;") != null);
+    try std.testing.expect(std.mem.find(u8, got, "path = \"My-Game.app\";") != null);
+    try std.testing.expect(std.mem.find(u8, got, "path = \"my game\";") != null);
+    try std.testing.expect(std.mem.find(u8, got, "INFOPLIST_FILE = \"My-Game/Info.plist\";") != null);
     // Balanced braces and parentheses.
     try std.testing.expectEqual(std.mem.count(u8, got, "{"), std.mem.count(u8, got, "}"));
     try std.testing.expectEqual(std.mem.count(u8, got, "("), std.mem.count(u8, got, ")"));
 }
 
 test "pbxproj: plutil accepts it (macOS)" {
-    if (@import("builtin").os.tag != .macos) return error.SkipZigTest;
+    if (@import("builtin").target.os.tag != .macos) return error.SkipZigTest;
     const io = std.testing.io;
     std.Io.Dir.cwd().access(io, "/usr/bin/plutil", .{}) catch return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

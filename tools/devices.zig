@@ -41,11 +41,11 @@ pub fn writeListing(simulators: []simctl.Device, physical: ?[]const devicectl.De
 /// Where `devicectl` writes its JSON: the temp directory, unique per process.
 fn scratchFile(a: std.mem.Allocator, env: *const std.process.Environ.Map) ![]const u8 {
     const dir = env.get("TMPDIR") orelse "/tmp";
-    return std.fs.path.join(a, &.{ dir, try std.fmt.allocPrint(a, "labelle-ios-devices-{d}.json", .{proc.pid()}) });
+    return std.fs.path.join(a, &.{ dir, try a.print("labelle-ios-devices-{d}.json", .{proc.pid()}) });
 }
 
 pub fn devicesCommand(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map, out: *std.Io.Writer) !void {
-    if (builtin.os.tag != .macos) {
+    if (builtin.target.os.tag != .macos) {
         std.debug.print("labelle-ios: listing iOS simulators and devices needs macOS with Xcode\n", .{});
         return error.NeedsMacos;
     }
@@ -69,7 +69,7 @@ pub fn devicesCommand(a: std.mem.Allocator, io: std.Io, env: *const std.process.
     var note: ?[]const u8 = null;
     if (devicectl.available(a, io, xcrun)) {
         physical = devicectl.list(a, io, xcrun, try scratchFile(a, env)) catch |err| blk: {
-            note = try std.fmt.allocPrint(a, "devicectl failed: {s}", .{@errorName(err)});
+            note = try a.print("devicectl failed: {s}", .{@errorName(err)});
             break :blk null;
         };
     } else note = "devicectl needs Xcode 15 or newer";
@@ -120,6 +120,6 @@ test "writeListing: nothing installed, and no devicectl" {
     const a = arena.allocator();
     var out: std.Io.Writer.Allocating = .init(a);
     try writeListing(&.{}, null, "devicectl needs Xcode 15 or newer", &out.writer);
-    try std.testing.expect(std.mem.indexOf(u8, out.written(), "(none: install a runtime") != null);
-    try std.testing.expect(std.mem.indexOf(u8, out.written(), "(devicectl needs Xcode 15 or newer)") != null);
+    try std.testing.expect(std.mem.find(u8, out.written(), "(none: install a runtime") != null);
+    try std.testing.expect(std.mem.find(u8, out.written(), "(devicectl needs Xcode 15 or newer)") != null);
 }

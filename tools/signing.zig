@@ -48,14 +48,14 @@ pub fn profilePath(a: std.mem.Allocator, project_dir: []const u8, profile: []con
 
 /// The team part of an `application-identifier` (`ABCDE12345.com.a.b`).
 pub fn teamOf(app_id: []const u8) []const u8 {
-    const dot = std.mem.indexOfScalar(u8, app_id, '.') orelse return app_id;
+    const dot = std.mem.findScalar(u8, app_id, '.') orelse return app_id;
     return app_id[0..dot];
 }
 
 /// Whether a profile's `application-identifier` covers `bundle_id`: exactly
 /// (`TEAM.com.a.b`), or a wildcard (`TEAM.*`, `TEAM.com.a.*`).
 pub fn appIdMatches(app_id: []const u8, bundle_id: []const u8) bool {
-    const dot = std.mem.indexOfScalar(u8, app_id, '.') orelse return false;
+    const dot = std.mem.findScalar(u8, app_id, '.') orelse return false;
     const pattern = app_id[dot + 1 ..];
     if (std.mem.eql(u8, pattern, "*")) return true;
     if (std.mem.endsWith(u8, pattern, ".*")) {
@@ -69,7 +69,7 @@ pub fn appIdMatches(app_id: []const u8, bundle_id: []const u8) bool {
 /// App ID `<prefix>.<bundle_id>`; null when the value has no wildcard.
 pub fn expandWildcard(a: std.mem.Allocator, value: []const u8, bundle_id: []const u8) !?[]const u8 {
     if (!std.mem.endsWith(u8, value, "*")) return null;
-    return try std.fmt.allocPrint(a, "{s}.{s}", .{ teamOf(value), bundle_id });
+    return try a.print("{s}.{s}", .{ teamOf(value), bundle_id });
 }
 
 /// The entries of a PlistBuddy `Print` of an array of strings:
@@ -98,9 +98,9 @@ pub fn parseArray(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
 pub fn certificateSha1s(a: std.mem.Allocator, xml: []const u8) ![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     var at: usize = 0;
-    while (std.mem.indexOfPos(u8, xml, at, "<data>")) |open| {
+    while (std.mem.findPos(u8, xml, at, "<data>")) |open| {
         const start = open + "<data>".len;
-        const close = std.mem.indexOfPos(u8, xml, start, "</data>") orelse return error.InvalidProfile;
+        const close = std.mem.findPos(u8, xml, start, "</data>") orelse return error.InvalidProfile;
         at = close + "</data>".len;
         var b64: std.ArrayList(u8) = .empty;
         for (xml[start..close]) |c| if (!std.ascii.isWhitespace(c)) try b64.append(a, c);
@@ -134,7 +134,7 @@ pub fn identitySha1s(a: std.mem.Allocator, listing: []const u8, identity: []cons
     var lines = std.mem.splitScalar(u8, listing, '\n');
     while (lines.next()) |raw| {
         const line = std.mem.trim(u8, raw, " \t\r");
-        const paren = std.mem.indexOf(u8, line, ") ") orelse continue;
+        const paren = std.mem.find(u8, line, ") ") orelse continue;
         const rest = line[paren + 2 ..];
         if (rest.len < 43 or !isSha1(rest[0..40]) or rest[40] != ' ' or rest[41] != '"') continue;
         const name = rest[42..];
@@ -250,12 +250,12 @@ pub fn signDevice(a: std.mem.Allocator, io: std.Io, in: Inputs) !void {
     try cwd.writeFile(io, .{ .sub_path = entitlements, .data = entitlements_xml });
     // A wildcard profile: sign with the concrete App ID, as Xcode does.
     if (try expandWildcard(a, app_id, in.settings.bundle_id)) |concrete| {
-        _ = try step(a, io, &.{ buddy, "-c", try std.fmt.allocPrint(a, "Set :application-identifier {s}", .{concrete}), entitlements }, "set the app's application-identifier");
+        _ = try step(a, io, &.{ buddy, "-c", try a.print("Set :application-identifier {s}", .{concrete}), entitlements }, "set the app's application-identifier");
     }
     if (optional(a, io, &.{ buddy, "-c", "Print :keychain-access-groups", entitlements })) |groups| {
         for (try parseArray(a, groups), 0..) |group, i| {
             const concrete = (try expandWildcard(a, group, in.settings.bundle_id)) orelse continue;
-            _ = try step(a, io, &.{ buddy, "-c", try std.fmt.allocPrint(a, "Set :keychain-access-groups:{d} {s}", .{ i, concrete }), entitlements }, "set the app's keychain access group");
+            _ = try step(a, io, &.{ buddy, "-c", try a.print("Set :keychain-access-groups:{d} {s}", .{ i, concrete }), entitlements }, "set the app's keychain access group");
         }
     }
 
@@ -314,17 +314,17 @@ pub const FakeTools = struct {
         _ = enc.encode(cert_b64, o.profile_cert);
         var digest: [20]u8 = undefined;
         std.crypto.hash.Sha1.hash(o.identity_cert, &digest, .{});
-        const team_line = if (o.team) |t| try std.fmt.allocPrint(a, "echo \"{s}\"", .{t}) else "exit 1";
-        const keychain_line = if (o.keychain_group) |g| try std.fmt.allocPrint(a, "printf 'Array {{\\n    {s}\\n}}\\n'", .{g}) else "exit 1";
+        const team_line = if (o.team) |t| try a.print("echo \"{s}\"", .{t}) else "exit 1";
+        const keychain_line = if (o.keychain_group) |g| try a.print("printf 'Array {{\\n    {s}\\n}}\\n'", .{g}) else "exit 1";
         const scripts = [_]struct { name: []const u8, body: []const u8 }{
-            .{ .name = "security", .body = try std.fmt.allocPrint(a,
+            .{ .name = "security", .body = try a.print(
                 \\case "$1" in
                 \\  find-identity) echo '  1) {s} "{s}"'; echo '     1 valid identities found' ;;
                 \\  *) printf '<plist>decoded</plist>' ;;
                 \\esac
                 \\
             , .{ std.fmt.bytesToHex(digest, .upper), o.identity }) },
-            .{ .name = "PlistBuddy", .body = try std.fmt.allocPrint(a,
+            .{ .name = "PlistBuddy", .body = try a.print(
                 \\case "$*" in
                 \\  *"Print :Entitlements:application-identifier"*) echo "{s}" ;;
                 \\  *"Print :TeamIdentifier:0"*) {s} ;;
@@ -340,7 +340,7 @@ pub const FakeTools = struct {
             .{ .name = "codesign", .body = "exit 0\n" },
         };
         for (scripts) |sc| {
-            const body = try std.fmt.allocPrint(a, "#!/bin/sh\necho \"{s} $*\" >> \"{s}/log\"\n{s}", .{ sc.name, root, sc.body });
+            const body = try a.print("#!/bin/sh\necho \"{s} $*\" >> \"{s}/log\"\n{s}", .{ sc.name, root, sc.body });
             try dir.writeFile(io, .{ .sub_path = try std.fs.path.join(a, &.{ "fakebin", sc.name }), .data = body, .flags = .{ .permissions = .executable_file } });
         }
         var env = std.process.Environ.Map.init(a);
@@ -355,7 +355,7 @@ pub const FakeTools = struct {
 
 fn deviceSettings(a: std.mem.Allocator, extra: []const u8) !settings_mod.Settings {
     var diag: settings_mod.Diagnostic = .{};
-    const json = try std.fmt.allocPrint(a,
+    const json = try a.print(
         \\{{"schema_version": 1, "bundle_id": "com.a.game", "destination": "device"{s},
         \\ "signing": {{"identity": "Apple Development: Jo", "profile": "dev.mobileprovision"}}}}
     , .{extra});
@@ -373,7 +373,7 @@ fn signIn(a: std.mem.Allocator, fake: *FakeTools, extra: []const u8) !Inputs {
 }
 
 test "signDevice: decode, check, embed, sign (fake tools)" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -387,16 +387,16 @@ test "signDevice: decode, check, embed, sign (fake tools)" {
     try std.testing.expectEqualStrings("PROFILE", try tmp.dir.readFileAlloc(io, "G.app/embedded.mobileprovision", a, .limited(64)));
     try std.testing.expectEqualStrings("<plist><dict/></plist>", try tmp.dir.readFileAlloc(io, "scratch/entitlements.plist", a, .limited(64)));
     const log = try fake.log(a, io);
-    try std.testing.expect(std.mem.indexOf(u8, log, "security cms -D -i ") != null);
-    try std.testing.expect(std.mem.indexOf(u8, log, "security find-identity -v -p codesigning") != null);
+    try std.testing.expect(std.mem.find(u8, log, "security cms -D -i ") != null);
+    try std.testing.expect(std.mem.find(u8, log, "security find-identity -v -p codesigning") != null);
     // An exact App ID needs no rewrite.
-    try std.testing.expect(std.mem.indexOf(u8, log, "Set :") == null);
-    const sign_line = try std.fmt.allocPrint(a, "codesign --force --sign Apple Development: Jo --entitlements {s}/scratch/entitlements.plist --timestamp=none --generate-entitlement-der {s}/G.app", .{ fake.root, fake.root });
-    try std.testing.expect(std.mem.indexOf(u8, log, sign_line) != null);
+    try std.testing.expect(std.mem.find(u8, log, "Set :") == null);
+    const sign_line = try a.print("codesign --force --sign Apple Development: Jo --entitlements {s}/scratch/entitlements.plist --timestamp=none --generate-entitlement-der {s}/G.app", .{ fake.root, fake.root });
+    try std.testing.expect(std.mem.find(u8, log, sign_line) != null);
 }
 
 test "signDevice: a wildcard profile is signed with the concrete App ID and keychain group" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -409,15 +409,15 @@ test "signDevice: a wildcard profile is signed with the concrete App ID and keyc
     // The App ID prefix is a legacy one: the team comes from TeamIdentifier.
     try signDevice(a, io, try signIn(a, &fake, ", \"team_id\": \"ABCDE12345\""));
     const log = try fake.log(a, io);
-    const ent = try std.fmt.allocPrint(a, "{s}/scratch/entitlements.plist", .{fake.root});
-    try std.testing.expect(std.mem.indexOf(u8, log, try std.fmt.allocPrint(a, "PlistBuddy -c Set :application-identifier PREFIX0001.com.a.game {s}", .{ent})) != null);
-    try std.testing.expect(std.mem.indexOf(u8, log, try std.fmt.allocPrint(a, "PlistBuddy -c Set :keychain-access-groups:0 PREFIX0001.com.a.game {s}", .{ent})) != null);
+    const ent = try a.print("{s}/scratch/entitlements.plist", .{fake.root});
+    try std.testing.expect(std.mem.find(u8, log, try a.print("PlistBuddy -c Set :application-identifier PREFIX0001.com.a.game {s}", .{ent})) != null);
+    try std.testing.expect(std.mem.find(u8, log, try a.print("PlistBuddy -c Set :keychain-access-groups:0 PREFIX0001.com.a.game {s}", .{ent})) != null);
     // The rewrite happens before signing.
-    try std.testing.expect(std.mem.indexOf(u8, log, "Set :application-identifier").? < std.mem.indexOf(u8, log, "codesign --force").?);
+    try std.testing.expect(std.mem.find(u8, log, "Set :application-identifier").? < std.mem.find(u8, log, "codesign --force").?);
 }
 
 test "signDevice: a profile for another app, team or certificate, or a missing one, is refused before signing" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -439,7 +439,7 @@ test "signDevice: a profile for another app, team or certificate, or a missing o
         try tmp.dir.createDirPath(io, "G.app");
         if (case.profile) try tmp.dir.writeFile(io, .{ .sub_path = "dev.mobileprovision", .data = "PROFILE" });
         try std.testing.expectError(case.want, signDevice(a, io, try signIn(a, &fake, case.extra)));
-        try std.testing.expect(std.mem.indexOf(u8, try fake.log(a, io), "codesign --force") == null);
+        try std.testing.expect(std.mem.find(u8, try fake.log(a, io), "codesign --force") == null);
         try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "G.app/embedded.mobileprovision", .{}));
     }
 }

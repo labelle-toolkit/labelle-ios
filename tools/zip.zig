@@ -63,7 +63,7 @@ fn listDir(a: std.mem.Allocator, io: std.Io, root: []const u8, rel: []const u8, 
     defer dir.close(io);
     var it = dir.iterate();
     while (try it.next(io)) |e| {
-        const path = if (rel.len == 0) try a.dupe(u8, e.name) else try std.fmt.allocPrint(a, "{s}/{s}", .{ rel, e.name });
+        const path = if (rel.len == 0) try a.dupe(u8, e.name) else try a.print("{s}/{s}", .{ rel, e.name });
         const listed: std.Io.File.Kind = if (opts.report_unknown_kinds) .unknown else e.kind;
         const kind = if (listed == .unknown) (try dir.statFile(io, e.name, .{ .follow_symlinks = false })).kind else listed;
         switch (kind) {
@@ -109,18 +109,18 @@ pub fn zipTreeHooked(a: std.mem.Allocator, io: std.Io, root: []const u8, prefix:
 
     var central: std.ArrayList(Central) = .empty;
     var offset: u64 = 0;
-    const top = try std.fmt.allocPrint(a, "{s}/", .{prefix});
+    const top = try a.print("{s}/", .{prefix});
     offset += try writeHeader(w, top, 0, 0);
     try central.append(a, .{ .name = top, .crc = 0, .size = 0, .mode = 0o40755, .offset = 0, .dir = true });
     for (entries) |e| {
         const at = std.math.cast(u32, offset) orelse return error.ZipTooLarge;
         if (e.dir) {
-            const name = try std.fmt.allocPrint(a, "{s}/{s}/", .{ prefix, e.path });
+            const name = try a.print("{s}/{s}/", .{ prefix, e.path });
             offset += try writeHeader(w, name, 0, 0);
             try central.append(a, .{ .name = name, .crc = 0, .size = 0, .mode = 0o40755, .offset = at, .dir = true });
             continue;
         }
-        const name = try std.fmt.allocPrint(a, "{s}/{s}", .{ prefix, e.path });
+        const name = try a.print("{s}/{s}", .{ prefix, e.path });
         const native = try std.fs.path.join(a, &.{ root, e.path });
         // Two streaming passes: the CRC and size the local header needs
         // first, then the bytes.
@@ -424,7 +424,7 @@ test "zipTree: entries listed as .unknown are resolved by a stat, not rejected" 
         try std.Io.Dir.cwd().readFileAlloc(io, two, a, .limited(1 << 20)),
     );
     // A real special file (a symlink) is still refused, listed or stat'ed.
-    if (@import("builtin").os.tag != .windows) {
+    if (@import("builtin").target.os.tag != .windows) {
         try tmp.dir.symLink(io, "game", "U.app/link", .{});
         try std.testing.expectError(error.UnsupportedFileKind, listTree(a, io, root, .{ .report_unknown_kinds = true }));
     }

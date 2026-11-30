@@ -85,7 +85,7 @@ pub fn launchApp(a: std.mem.Allocator, io: std.Io, l: Launch) !Result {
 }
 
 fn launchSimulator(a: std.mem.Allocator, io: std.Io, l: Launch, built: app_mod.Built) !Result {
-    if (builtin.os.tag == .windows) {
+    if (builtin.target.os.tag == .windows) {
         std.debug.print("labelle-ios: {s}\n", .{not_macos_message});
         return error.SimulatorNeedsMacos;
     }
@@ -162,7 +162,7 @@ fn report(result: Result) void {
 /// it with `--console` until it exits. Stopping (`--timeout`, a signal)
 /// interrupts the `devicectl` client, which ends the console session.
 fn launchDevice(a: std.mem.Allocator, io: std.Io, l: Launch, built: app_mod.Built) !Result {
-    if (builtin.os.tag != .macos) {
+    if (builtin.target.os.tag != .macos) {
         std.debug.print("labelle-ios: {s}\n", .{device_not_macos_message});
         return error.DeviceNeedsMacos;
     }
@@ -246,7 +246,7 @@ pub const Result = struct { status: u8, outcome: Outcome };
 var stop_signal: std.atomic.Value(u32) = .init(0);
 
 fn onSignal(sig: std.posix.SIG) callconv(.c) void {
-    stop_signal.store(@intFromEnum(sig), .release);
+    stop_signal.store(@backingInt(sig), .release);
 }
 
 fn installSignalHandlers() void {
@@ -268,7 +268,7 @@ fn nowMs(io: std.Io) u64 {
 /// timeout passes or a termination signal arrives. POSIX only.
 pub fn supervise(a: std.mem.Allocator, io: std.Io, s: Supervise) !Result {
     // Comptime-known: the POSIX half is never analyzed on Windows.
-    return if (builtin.os.tag == .windows) error.SimulatorNeedsMacos else supervisePosix(a, io, s);
+    return if (builtin.target.os.tag == .windows) error.SimulatorNeedsMacos else supervisePosix(a, io, s);
 }
 
 /// How one supervision ended, from what the loop saw: the launch's
@@ -391,7 +391,7 @@ fn pollUntil(io: std.Io, pid: std.posix.pid_t, budget_ms: u64) ?std.process.Chil
 // ── Tests ─────────────────────────────────────────────────────────────────
 
 test "supervise: the child's own exit status is the result" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const r = try supervise(arena.allocator(), std.testing.io, .{
@@ -403,7 +403,7 @@ test "supervise: the child's own exit status is the result" {
 }
 
 test "supervise: a timeout terminates, waits the launch out and reports 0" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -412,7 +412,7 @@ test "supervise: a timeout terminates, waits the launch out and reports 0" {
     const marker = try std.fs.path.join(a, &.{ try tmp.dir.realPathFileAlloc(std.testing.io, ".", a), "terminated" });
     // The "launch" returns as soon as the "terminate" step has run, as
     // `simctl launch` does once `simctl terminate` stops the app.
-    const loop = try std.fmt.allocPrint(a, "while [ ! -f '{s}' ]; do sleep 0.05; done; exit 0", .{marker});
+    const loop = try a.print("while [ ! -f '{s}' ]; do sleep 0.05; done; exit 0", .{marker});
     const start = nowMs(std.testing.io);
     const r = try supervise(a, std.testing.io, .{
         .argv = &.{ "/bin/sh", "-c", loop },
@@ -427,7 +427,7 @@ test "supervise: a timeout terminates, waits the launch out and reports 0" {
 }
 
 test "supervise: a launch that ignores terminate is killed after the grace period" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const start = nowMs(std.testing.io);
@@ -453,7 +453,7 @@ test "classify: a signal makes any end of the launch a clean stop" {
         try std.testing.expectEqual(Outcome.interrupted, r.outcome);
         try std.testing.expectEqual(@as(u8, 0), r.status);
     }
-    if (builtin.os.tag != .windows) {
+    if (builtin.target.os.tag != .windows) {
         try std.testing.expectEqual(Outcome.interrupted, classify(.{ .signal = .INT }, true).?.outcome);
         try std.testing.expectEqual(@as(u8, 130), classify(.{ .signal = .INT }, false).?.status);
     }
@@ -466,7 +466,7 @@ test "classify: a signal makes any end of the launch a clean stop" {
 }
 
 test "supervise: Ctrl-C racing the launch's own exit 130 is a clean stop" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     // What a terminal Ctrl-C does: the signal reaches this process AND the
@@ -481,7 +481,7 @@ test "supervise: Ctrl-C racing the launch's own exit 130 is a clean stop" {
 }
 
 test "supervise: terminate failing twice with the launch still running is stop_failed" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const start = nowMs(std.testing.io);
@@ -496,7 +496,7 @@ test "supervise: terminate failing twice with the launch still running is stop_f
 }
 
 test "supervise: terminate failing while the app ends on its own is still a clean stop" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     // `simctl terminate` finds nothing to stop because the app is exiting;
@@ -511,7 +511,7 @@ test "supervise: terminate failing while the app ends on its own is still a clea
 }
 
 test "supervise: with no terminate command the launch client is interrupted (devicectl --console)" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -520,7 +520,7 @@ test "supervise: with no terminate command the launch client is interrupted (dev
     const marker = try std.fs.path.join(a, &.{ try tmp.dir.realPathFileAlloc(std.testing.io, ".", a), "interrupted" });
     // Like `devicectl --console`: SIGINT ends the session (here: records it
     // and exits 130).
-    const script = try std.fmt.allocPrint(a, "trap 'touch \"{s}\"; exit 130' INT; while :; do sleep 0.05; done", .{marker});
+    const script = try a.print("trap 'touch \"{s}\"; exit 130' INT; while :; do sleep 0.05; done", .{marker});
     const start = nowMs(std.testing.io);
     const r = try supervise(a, std.testing.io, .{
         .argv = &.{ "/bin/sh", "-c", script },

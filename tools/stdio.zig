@@ -1,7 +1,7 @@
 //! The provider's stdout/stderr writers (labelle-cli#446).
 //!
 //! `labelle build > log 2>&1` hands the CLI and this tool ONE open file
-//! description, so both must append at its shared offset. Zig 0.16's
+//! description, so both must append at its shared offset. Zig's
 //! `File.writer` is POSITIONAL: it pwrite()s at an offset it tracks itself,
 //! starting from 0, so on a redirected file it overwrites whatever the CLI
 //! already wrote (a pipe is unseekable and hid the bug). Every stdout/stderr

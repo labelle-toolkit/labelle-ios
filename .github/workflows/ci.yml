@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
       - name: zig fmt --check
         run: zig fmt --check .
       # The provider host tool: the vendored contract 1.6.0 decoder and its
@@ -69,7 +69,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -112,7 +112,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

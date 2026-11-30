@@ -7,7 +7,7 @@ iOS build into an `.app`, runs it on the iOS Simulator or a device, signs
 device builds and packages them as an `.ipa`
 ([RFC labelle-cli#471](https://github.com/labelle-toolkit/labelle-cli/issues/471), items I1 and I6).
 
-## Status: v0.2.0
+## Status: v0.3.0
 
 - **What it does:** `labelle build|run|bundle --platform=ios` through four
   target hooks, and `labelle ios doctor|devices|xcode|run` (below).
@@ -27,6 +27,9 @@ device builds and packages them as an `.ipa`
   SDK with `xcrun`), and so do running, signing and the commands.
   `labelle run --platform=ios` on Windows or Linux refuses with "the iOS
   simulator requires macOS". `labelle ios doctor` tells you what is missing.
+- **Zig:** 0.17.1. labelle-cli builds the provider tool with the project's
+  Zig, so a project on Zig 0.16 must stay on labelle-ios v0.2.0 (the
+  `zig-0.16` branch).
 
 ## Project setup
 
@@ -36,7 +39,7 @@ Pin the provider in `project.labelle` and point it at its settings file:
 .backend = .sokol,
 .backend_package = .{ .name = "sokol", .repo = "github.com/labelle-toolkit/labelle-sokol", .version = "0.8.1" },
 .plugins = .{
-    .{ .name = "ios", .repo = "github.com/labelle-toolkit/labelle-ios", .version = "0.2.0" },
+    .{ .name = "ios", .repo = "github.com/labelle-toolkit/labelle-ios", .version = "0.3.0" },
 },
 .provider_config = .{ .{ .package = "ios", .file = "providers/ios.json" } },
 ```

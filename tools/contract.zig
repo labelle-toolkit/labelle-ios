@@ -401,12 +401,12 @@ pub const Context = struct {
     /// rather than written as null.
     pub fn jsonStringify(self: Context, jws: anytype) !void {
         try jws.beginObject();
-        inline for (std.meta.fields(Context)) |field| {
-            const value = @field(self, field.name);
-            const optional = comptime std.mem.eql(u8, field.name, "build_number") or std.mem.eql(u8, field.name, "run");
-            const run_gated = comptime std.mem.eql(u8, field.name, "target_dir");
-            const toolchain_gated = comptime std.mem.eql(u8, field.name, "cache_dir") or std.mem.eql(u8, field.name, "env_file");
-            const final_step_gated = comptime std.mem.eql(u8, field.name, "final_step");
+        inline for (@typeInfo(Context).@"struct".field_names) |field_name| {
+            const value = @field(self, field_name);
+            const optional = comptime std.mem.eql(u8, field_name, "build_number") or std.mem.eql(u8, field_name, "run");
+            const run_gated = comptime std.mem.eql(u8, field_name, "target_dir");
+            const toolchain_gated = comptime std.mem.eql(u8, field_name, "cache_dir") or std.mem.eql(u8, field_name, "env_file");
+            const final_step_gated = comptime std.mem.eql(u8, field_name, "final_step");
             const write = if (optional)
                 value != null
             else if (run_gated)
@@ -418,8 +418,8 @@ pub const Context = struct {
             else
                 true;
             if (write) {
-                try jws.objectField(field.name);
-                if (comptime std.mem.eql(u8, field.name, "run")) {
+                try jws.objectField(field_name);
+                if (comptime std.mem.eql(u8, field_name, "run")) {
                     try value.?.write(jws, self.contract_version);
                 } else try jws.write(value);
             }

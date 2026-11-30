@@ -235,7 +235,7 @@ test "launchArgv: console launch, run options as the app's environment, app argu
     for (want, argv) |w, g| try std.testing.expectEqualStrings(w, g);
     const bare = try launchArgv(a, "xcrun", "ID", "com.a.b", &.{}, &.{});
     try std.testing.expectEqualStrings("com.a.b", bare[bare.len - 1]);
-    try std.testing.expect(std.mem.indexOf(u8, try std.mem.join(a, " ", bare), "--environment-variables") == null);
+    try std.testing.expect(std.mem.find(u8, try std.mem.join(a, " ", bare), "--environment-variables") == null);
     const install = try installArgv(a, "xcrun", "ID", "/x/G.app");
     try std.testing.expectEqualStrings("/x/G.app", install[install.len - 1]);
 }

@@ -271,7 +271,7 @@ pub fn launchArgv(a: std.mem.Allocator, xcrun: []const u8, udid: []const u8, bun
 /// `simctl launch` hands a `SIMCTL_CHILD_<NAME>` variable of its own
 /// environment to the app as `<NAME>`: each run option becomes one.
 pub fn childEnvName(a: std.mem.Allocator, name: []const u8) ![]const u8 {
-    return std.fmt.allocPrint(a, "SIMCTL_CHILD_{s}", .{name});
+    return a.print("SIMCTL_CHILD_{s}", .{name});
 }
 
 /// The launch's environment: this process's, plus one `SIMCTL_CHILD_*`
