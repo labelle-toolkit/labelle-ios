@@ -126,7 +126,7 @@ const base: Info = .{
 };
 
 fn expectContains(haystack: []const u8, needle: []const u8) !void {
-    if (std.mem.indexOf(u8, haystack, needle) == null) {
+    if (std.mem.find(u8, haystack, needle) == null) {
         std.debug.print("missing:\n{s}\nin:\n{s}\n", .{ needle, haystack });
         return error.TestUnexpectedResult;
     }
@@ -148,8 +148,8 @@ test "Info.plist carries the identity, executable, OS floor and launch screen" {
     try expectContains(plist, "<key>LSRequiresIPhoneOS</key>\n    <true/>");
     // No storyboard reference (it would name a file that cannot load) and
     // no icon block without an icon.
-    try std.testing.expect(std.mem.indexOf(u8, plist, "UILaunchStoryboardName") == null);
-    try std.testing.expect(std.mem.indexOf(u8, plist, "CFBundleIcons") == null);
+    try std.testing.expect(std.mem.find(u8, plist, "UILaunchStoryboardName") == null);
+    try std.testing.expect(std.mem.find(u8, plist, "CFBundleIcons") == null);
     // Every <key> is followed by exactly one value: keys and values balance.
     try std.testing.expectEqual(std.mem.count(u8, plist, "<key>"), std.mem.count(u8, plist, "</key>"));
 }
@@ -222,7 +222,7 @@ test "text is XML-escaped" {
     const plist = try infoPlist(a, info);
     defer a.free(plist);
     try expectContains(plist, "<string>Cats &amp; &lt;Dogs&gt;</string>");
-    try std.testing.expect(std.mem.indexOf(u8, plist, "Cats & ") == null);
+    try std.testing.expect(std.mem.find(u8, plist, "Cats & ") == null);
 }
 
 test "a device build declares iPhoneOS, a simulator build iPhoneSimulator" {
@@ -235,7 +235,7 @@ test "a device build declares iPhoneOS, a simulator build iPhoneSimulator" {
     const dev = try infoPlist(a, dev_info);
     defer a.free(dev);
     try expectContains(dev, "<key>CFBundleSupportedPlatforms</key>\n    <array>\n        <string>iPhoneOS</string>");
-    try std.testing.expect(std.mem.indexOf(u8, dev, "iPhoneSimulator") == null);
+    try std.testing.expect(std.mem.find(u8, dev, "iPhoneSimulator") == null);
 }
 
 test "CFBundleVersion is the build number" {

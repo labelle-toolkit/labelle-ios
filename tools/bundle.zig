@@ -15,8 +15,8 @@ const zip = @import("zip.zig");
 /// The archive's file name for an app stem and destination.
 pub fn archiveName(a: std.mem.Allocator, stem: []const u8, destination: settings_mod.Destination) ![]const u8 {
     return switch (destination) {
-        .simulator => std.fmt.allocPrint(a, "{s}-simulator.zip", .{stem}),
-        .device => std.fmt.allocPrint(a, "{s}.ipa", .{stem}),
+        .simulator => a.print("{s}-simulator.zip", .{stem}),
+        .device => a.print("{s}.ipa", .{stem}),
     };
 }
 
@@ -24,7 +24,7 @@ pub fn archiveName(a: std.mem.Allocator, stem: []const u8, destination: settings
 pub fn archivePrefix(a: std.mem.Allocator, app: []const u8, destination: settings_mod.Destination) ![]const u8 {
     return switch (destination) {
         .simulator => a.dupe(u8, app),
-        .device => std.fmt.allocPrint(a, "Payload/{s}", .{app}),
+        .device => a.print("Payload/{s}", .{app}),
     };
 }
 
@@ -39,7 +39,7 @@ pub fn bundleHook(a: std.mem.Allocator, io: std.Io, in: app_mod.Inputs, output_d
     const out = try std.fs.path.join(a, &.{ output_dir, try archiveName(a, stem, destination) });
     // Written beside the target and renamed, so `--output` never holds a
     // partial archive.
-    const partial = try std.fmt.allocPrint(a, "{s}.partial", .{out});
+    const partial = try a.print("{s}.partial", .{out});
     errdefer std.Io.Dir.cwd().deleteFile(io, partial) catch {};
     try zip.zipTree(a, io, built.path, try archivePrefix(a, name, destination), &.{built.record.executable}, partial);
     try std.Io.Dir.cwd().rename(partial, std.Io.Dir.cwd(), out, io);
@@ -93,8 +93,8 @@ test "bundleHook: a device build becomes <App>.ipa with Payload/<App>.app" {
     const out = try bundleHook(a, io, in, try std.fs.path.join(a, &.{ root, "out" }));
     try std.testing.expectEqualStrings("Game.ipa", std.fs.path.basename(out));
     const bytes = try tmp.dir.readFileAlloc(io, "out/Game.ipa", a, .limited(1 << 20));
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "Payload/Game.app/Info.plist") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "Payload/Game.app/game") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bytes, "<string>iPhoneOS</string>") != null);
+    try std.testing.expect(std.mem.find(u8, bytes, "Payload/Game.app/Info.plist") != null);
+    try std.testing.expect(std.mem.find(u8, bytes, "Payload/Game.app/game") != null);
+    try std.testing.expect(std.mem.find(u8, bytes, "<string>iPhoneOS</string>") != null);
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "out/Game-simulator.zip", .{}));
 }

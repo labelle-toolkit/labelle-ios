@@ -48,10 +48,10 @@ pub const Inputs = struct {
     /// Sign the bundle (ad hoc for the simulator, with the identity for a
     /// device): on a macOS host, the only one with `codesign` and the only
     /// one that can run the simulator.
-    sign: bool = builtin.os.tag == .macos,
+    sign: bool = builtin.target.os.tag == .macos,
     /// Whether this host can make a device app at all (a device refuses an
     /// unsigned one). Test seam.
-    host_macos: bool = builtin.os.tag == .macos,
+    host_macos: bool = builtin.target.os.tag == .macos,
     /// Test seam: make writing `app.json` fail, as a full disk would.
     fail_record_write: bool = false,
 };
@@ -280,11 +280,11 @@ pub fn singleExecutable(names: []const []const u8, bin_dir: []const u8) ![]const
 
 /// `staging-<pid>`: unique per process.
 fn stagingName(a: std.mem.Allocator) ![]const u8 {
-    const pid: u64 = switch (builtin.os.tag) {
+    const pid: u64 = switch (builtin.target.os.tag) {
         .windows => std.os.windows.GetCurrentProcessId(),
         else => @intCast(std.c.getpid()),
     };
-    return std.fmt.allocPrint(a, ".ios-staging-{d}", .{pid});
+    return a.print(".ios-staging-{d}", .{pid});
 }
 
 /// Build `zig-out/ios/<AppName>.app` and its record.
@@ -331,7 +331,7 @@ pub fn make(a: std.mem.Allocator, io: std.Io, in: Inputs) !Built {
         // home screen scales it. Sized renditions and an asset catalog
         // (actool) are on the roadmap.
         for ([_][]const u8{ "@2x", "@3x" }) |scale| {
-            const name = try std.fmt.allocPrint(a, "{s}{s}.png", .{ icon_base, scale });
+            const name = try a.print("{s}{s}.png", .{ icon_base, scale });
             try cwd.writeFile(io, .{ .sub_path = try std.fs.path.join(a, &.{ staged, name }), .data = png });
         }
         icon = icon_base;
@@ -380,7 +380,7 @@ pub fn make(a: std.mem.Allocator, io: std.Io, in: Inputs) !Built {
         .simulator => try adHocSign(a, io, in.env, staged),
         .device => blk: {
             // Beside the staging root, so nothing of it lands in zig-out/ios.
-            const scratch = try std.fmt.allocPrint(a, "{s}-signing", .{staging_root});
+            const scratch = try a.print("{s}-signing", .{staging_root});
             defer cwd.deleteTree(io, scratch) catch {};
             try signing.signDevice(a, io, .{
                 .app = staged,
@@ -409,7 +409,7 @@ pub fn make(a: std.mem.Allocator, io: std.Io, in: Inputs) !Built {
     if (in.fail_record_write) return error.NoSpaceLeft;
     try cwd.writeFile(io, .{
         .sub_path = try std.fs.path.join(a, &.{ staging_root, record_name }),
-        .data = try std.fmt.allocPrint(a, "{s}\n", .{json}),
+        .data = try a.print("{s}\n", .{json}),
     });
     try cwd.rename(staging_root, cwd, ios_dir, io);
     return .{ .path = try std.fs.path.join(a, &.{ ios_dir, bundle_name }), .record = record };
@@ -451,8 +451,8 @@ pub fn built(a: std.mem.Allocator, io: std.Io, in: Inputs) !Built {
         std.debug.print("labelle-ios: {s} is from another labelle-ios version: rebuild with `labelle build --platform=ios`\n", .{record_name});
         return error.StaleApp;
     };
-    if (std.mem.indexOfAny(u8, record.app, "/\\") != null or !std.mem.endsWith(u8, record.app, ".app") or
-        std.mem.indexOfAny(u8, record.executable, "/\\") != null) return error.NoBuiltApp;
+    if (std.mem.findAny(u8, record.app, "/\\") != null or !std.mem.endsWith(u8, record.app, ".app") or
+        std.mem.findAny(u8, record.executable, "/\\") != null) return error.NoBuiltApp;
     const path = try std.fs.path.join(a, &.{ ios_dir, record.app });
     std.Io.Dir.cwd().access(io, path, .{}) catch {
         std.debug.print("labelle-ios: {s} is missing: run `labelle build --platform=ios` first\n", .{path});
@@ -613,8 +613,8 @@ test "make: the bundle, its plist, icon and record; a rebuild replaces it" {
     try std.testing.expectEqualStrings("A", try tmp.dir.readFileAlloc(io, "target/zig-out/ios/My_Game.app/assets/sub/a.txt", a, .limited(64)));
     try std.testing.expect(isPng(try tmp.dir.readFileAlloc(io, "target/zig-out/ios/My_Game.app/AppIcon60x60@3x.png", a, .limited(64))));
     const info = try tmp.dir.readFileAlloc(io, "target/zig-out/ios/My_Game.app/Info.plist", a, .limited(1 << 16));
-    try std.testing.expect(std.mem.indexOf(u8, info, "<string>My Game</string>") != null);
-    try std.testing.expect(std.mem.indexOf(u8, info, "<string>AppIcon60x60</string>") != null);
+    try std.testing.expect(std.mem.find(u8, info, "<string>My Game</string>") != null);
+    try std.testing.expect(std.mem.find(u8, info, "<string>AppIcon60x60</string>") != null);
     const got = try built(a, io, in);
     try std.testing.expectEqualStrings("game", got.record.executable);
 
@@ -643,7 +643,7 @@ test "built: any change to what shapes the bundle makes the app stale until it i
     const again = try make(a, io, landscape);
     _ = try built(a, io, landscape);
     const info = try std.Io.Dir.cwd().readFileAlloc(io, try std.fs.path.join(a, &.{ again.path, "Info.plist" }), a, .limited(1 << 16));
-    try std.testing.expect(std.mem.indexOf(u8, info, "UIInterfaceOrientationPortrait") == null);
+    try std.testing.expect(std.mem.find(u8, info, "UIInterfaceOrientationPortrait") == null);
     try std.testing.expectError(error.StaleApp, built(a, io, in));
 
     // A new project title (the fallback name) and a new icon: stale too.
@@ -681,7 +681,7 @@ test "make: --build-number stamps CFBundleVersion and the record" {
     const app = try make(a, io, in);
     try std.testing.expectEqual(@as(u32, 42), app.record.version);
     const info = try std.Io.Dir.cwd().readFileAlloc(io, try std.fs.path.join(a, &.{ app.path, "Info.plist" }), a, .limited(1 << 16));
-    try std.testing.expect(std.mem.indexOf(u8, info, "<key>CFBundleVersion</key>\n    <string>42</string>") != null);
+    try std.testing.expect(std.mem.find(u8, info, "<key>CFBundleVersion</key>\n    <string>42</string>") != null);
     // The build number does not make the app stale.
     in.build_number = null;
     _ = try built(a, io, in);
@@ -709,7 +709,7 @@ test "make: the project title falls back only when it is a valid app name, and i
     in.identity.title = "Cats & <Dogs>";
     const app = try make(a, io, in);
     const info = try std.Io.Dir.cwd().readFileAlloc(io, try std.fs.path.join(a, &.{ app.path, "Info.plist" }), a, .limited(1 << 16));
-    try std.testing.expect(std.mem.indexOf(u8, info, "<string>Cats &amp; &lt;Dogs&gt;</string>") != null);
+    try std.testing.expect(std.mem.find(u8, info, "<string>Cats &amp; &lt;Dogs&gt;</string>") != null);
 }
 
 test "make: an unreadable assets/ fails the hook instead of shipping without it" {
@@ -725,7 +725,7 @@ test "make: an unreadable assets/ fails the hook instead of shipping without it"
     try f.tmp.dir.writeFile(io, .{ .sub_path = "target/assets", .data = "not a dir" });
     try std.testing.expectError(error.NotDir, make(a, io, in));
     try std.testing.expectError(error.FileNotFound, f.tmp.dir.access(io, "target/zig-out/ios/My_Game.app", .{}));
-    if (builtin.os.tag != .windows) {
+    if (builtin.target.os.tag != .windows) {
         // An `assets` that cannot even be checked (a symlink loop): its own
         // error, not "no assets".
         try f.tmp.dir.deleteFile(io, "target/assets");
@@ -751,7 +751,7 @@ test "make: a non-PNG app_icon is refused" {
 }
 
 test "make: assets linked from inside the project ship their contents; outside is refused" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest; // symlinks need privileges
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest; // symlinks need privileges
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -870,7 +870,7 @@ test "an unreadable icon fails with its real error, never as a stale app" {
     // on POSIX; Windows names it differently), never a digest.
     try f.tmp.dir.createDirPath(io, "icon.png");
     if (inputsDigest(a, io, in)) |_| return error.TestUnexpectedResult else |err| {
-        if (builtin.os.tag != .windows) try std.testing.expectEqual(error.IsDir, err);
+        if (builtin.target.os.tag != .windows) try std.testing.expectEqual(error.IsDir, err);
     }
 }
 
@@ -880,7 +880,7 @@ const device_settings =
 ;
 
 test "make: a device app declares iPhoneOS, embeds the profile and is signed with the identity" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest; // shell fakes
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest; // shell fakes
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -897,12 +897,12 @@ test "make: a device app declares iPhoneOS, embeds the profile and is signed wit
     try std.testing.expectEqual(settings_mod.Destination.device, app.record.destination);
     try std.testing.expect(app.record.signed);
     const info = try f.tmp.dir.readFileAlloc(io, "target/zig-out/ios/My_Game.app/Info.plist", a, .limited(1 << 16));
-    try std.testing.expect(std.mem.indexOf(u8, info, "<string>iPhoneOS</string>") != null);
+    try std.testing.expect(std.mem.find(u8, info, "<string>iPhoneOS</string>") != null);
     try std.testing.expectEqualStrings("PROFILE", try f.tmp.dir.readFileAlloc(io, "target/zig-out/ios/My_Game.app/embedded.mobileprovision", a, .limited(64)));
     // Never the ad-hoc signature, and nothing of the signing scratch left.
     const log = try fake.log(a, io);
-    try std.testing.expect(std.mem.indexOf(u8, log, "--sign Apple Development: Jo --entitlements") != null);
-    try std.testing.expect(std.mem.indexOf(u8, log, "--sign -") == null);
+    try std.testing.expect(std.mem.find(u8, log, "--sign Apple Development: Jo --entitlements") != null);
+    try std.testing.expect(std.mem.find(u8, log, "--sign -") == null);
     try std.testing.expectError(error.FileNotFound, f.tmp.dir.access(io, "target/zig-out/ios/entitlements.plist", .{}));
     _ = try built(a, io, in);
     // A new profile makes the app stale.

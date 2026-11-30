@@ -59,7 +59,7 @@ fn walkDir(a: std.mem.Allocator, io: std.Io, root: []const u8, dir_path: []const
     }.lessThan);
     for (items.items) |item| {
         const full = try std.fs.path.join(a, &.{ dir_path, item.name });
-        const child = if (rel.len == 0) item.name else try std.fmt.allocPrint(a, "{s}/{s}", .{ rel, item.name });
+        const child = if (rel.len == 0) item.name else try a.print("{s}/{s}", .{ rel, item.name });
         var kind = item.kind;
         if (kind == .unknown) kind = (try cwd.statFile(io, full, .{ .follow_symlinks = false })).kind;
         var path = full;
@@ -103,12 +103,12 @@ const Recorder = struct {
     seen: std.ArrayList([]const u8) = .empty,
 
     fn dir(r: *Recorder, rel: []const u8) !void {
-        try r.seen.append(r.a, try std.fmt.allocPrint(r.a, "{s}/", .{rel}));
+        try r.seen.append(r.a, try r.a.print("{s}/", .{rel}));
     }
 
     fn file(r: *Recorder, rel: []const u8, path: []const u8) !void {
         const data = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, r.a, .limited(1024));
-        try r.seen.append(r.a, try std.fmt.allocPrint(r.a, "{s}={s}", .{ rel, data }));
+        try r.seen.append(r.a, try r.a.print("{s}={s}", .{ rel, data }));
     }
 };
 
@@ -121,7 +121,7 @@ test "inside" {
 }
 
 test "walk: sorted, directories first, links inside the project followed" {
-    if (@import("builtin").os.tag == .windows) return error.SkipZigTest; // symlinks need privileges
+    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest; // symlinks need privileges
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -145,7 +145,7 @@ test "walk: sorted, directories first, links inside the project followed" {
 }
 
 test "walk: a link outside the project, a dangling link and a cycle are refused" {
-    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -172,7 +172,7 @@ test "walk: a link outside the project, a dangling link and a cycle are refused"
 }
 
 test "walk: an assets root, or a parent of it, linked outside the project is refused" {
-    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    if (@import("builtin").target.os.tag == .windows) return error.SkipZigTest;
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

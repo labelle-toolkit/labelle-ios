@@ -155,13 +155,13 @@ pub fn appName(s: Settings, project_title: []const u8) []const u8 {
 }
 
 fn fail(a: std.mem.Allocator, diag: *Diagnostic, comptime fmt: []const u8, args: anytype) Error {
-    diag.message = try std.fmt.allocPrint(a, fmt, args);
+    diag.message = try a.print(fmt, args);
     return error.InvalidSettings;
 }
 
 fn isField(comptime T: type, key: []const u8) bool {
-    inline for (std.meta.fields(T)) |field| {
-        if (std.mem.eql(u8, field.name, key)) return true;
+    inline for (@typeInfo(T).@"struct".field_names) |name| {
+        if (std.mem.eql(u8, name, key)) return true;
     }
     return false;
 }
@@ -197,7 +197,7 @@ pub fn teamId(value: []const u8) bool {
 /// COM1-COM9, LPT1-LPT9. The app name names the `.app` directory, which must
 /// stay copyable to a Windows machine.
 pub fn windowsReservedName(name: []const u8) bool {
-    const dot = std.mem.indexOfScalar(u8, name, '.') orelse name.len;
+    const dot = std.mem.findScalar(u8, name, '.') orelse name.len;
     // Windows also ignores trailing spaces and dots of the stem.
     const stem = std.mem.trimEnd(u8, name[0..dot], " .");
     for ([_][]const u8{ "con", "prn", "aux", "nul" }) |device| {
@@ -353,7 +353,7 @@ test "every rejection names its reason" {
             std.debug.print("accepted: {s}\n", .{case.json});
             return error.TestUnexpectedResult;
         } else |err| try std.testing.expectEqual(error.InvalidSettings, err);
-        if (std.mem.indexOf(u8, diag.message, case.reason) == null) {
+        if (std.mem.find(u8, diag.message, case.reason) == null) {
             std.debug.print("case {s}\n  expected reason containing '{s}', got '{s}'\n", .{ case.json, case.reason, diag.message });
             return error.TestUnexpectedResult;
         }
@@ -398,7 +398,7 @@ test "an app_name Windows reserves is refused" {
     defer arena.deinit();
     var diag: Diagnostic = .{};
     try std.testing.expectError(error.InvalidSettings, parse(arena.allocator(), "{\"schema_version\": 1, \"bundle_id\": \"com.a.b\", \"app_name\": \"Com1\"}", &diag));
-    try std.testing.expect(std.mem.indexOf(u8, diag.message, "reserved device name on Windows") != null);
+    try std.testing.expect(std.mem.find(u8, diag.message, "reserved device name on Windows") != null);
 }
 
 test "osTriple" {

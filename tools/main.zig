@@ -288,7 +288,7 @@ fn runDoctor(
     args: DoctorArgs,
     out: *std.Io.Writer,
 ) !u8 {
-    var opts: doctor.Options = .{ .host_macos = builtin.os.tag == .macos };
+    var opts: doctor.Options = .{ .host_macos = builtin.target.os.tag == .macos };
     if (settings) |s| {
         opts.minimum_ios = s.minimum_ios;
         opts.destination = s.destination;
@@ -327,7 +327,7 @@ fn runDoctor(
 // ── Tests ─────────────────────────────────────────────────────────────────
 
 fn contextFor(kind: Kind, id: []const u8, step: ?contract.Step, phase: ?contract.Phase, project: bool) contract.Context {
-    const root = if (@import("builtin").os.tag == .windows) "C:/p" else "/p";
+    const root = if (@import("builtin").target.os.tag == .windows) "C:/p" else "/p";
     return .{
         .contract_version = contract.version,
         .invocation = .{ .kind = kind, .id = id, .step = step, .phase = phase },
@@ -414,26 +414,26 @@ test "routes mirror plugin.labelle" {
     const tool = ".build_step = \"install-provider\", .executable = \"bin/labelle-ios\"";
     for (routes) |r| {
         const needle = switch (r.kind) {
-            .hook => try std.fmt.allocPrint(a, ".id = \"{s}\", .step = .{s}, .target = \"{s}\", .when = .{s}, {s}", .{
+            .hook => try a.print(".id = \"{s}\", .step = .{s}, .target = \"{s}\", .when = .{s}, {s}", .{
                 r.id, @tagName(r.step.?), target, @tagName(r.phase.?), tool,
             }),
-            .command => try std.fmt.allocPrint(a, ".name = \"{s}\", {s}", .{ r.id, tool }),
+            .command => try a.print(".name = \"{s}\", {s}", .{ r.id, tool }),
         };
         defer a.free(needle);
-        if (std.mem.indexOf(u8, manifest, needle) == null) {
+        if (std.mem.find(u8, manifest, needle) == null) {
             std.debug.print("plugin.labelle lacks: {s}\n", .{needle});
             return error.TestUnexpectedResult;
         }
         if (r.kind == .command) {
-            const line_start = std.mem.indexOf(u8, manifest, needle).?;
-            const line = manifest[line_start .. std.mem.indexOfScalarPos(u8, manifest, line_start, '\n') orelse manifest.len];
+            const line_start = std.mem.find(u8, manifest, needle).?;
+            const line = manifest[line_start .. std.mem.findScalarPos(u8, manifest, line_start, '\n') orelse manifest.len];
             const want = if (r.needs_project) ".needs_project = true" else ".needs_project = false";
-            try std.testing.expect(std.mem.indexOf(u8, line, want) != null);
+            try std.testing.expect(std.mem.find(u8, line, want) != null);
         }
     }
     // Nothing declared that the table does not route.
-    const hooks = manifest[std.mem.indexOf(u8, manifest, ".hooks = .{").?..];
-    const commands = manifest[std.mem.indexOf(u8, manifest, ".commands = .{").?..std.mem.indexOf(u8, manifest, ".hooks = .{").?];
+    const hooks = manifest[std.mem.find(u8, manifest, ".hooks = .{").?..];
+    const commands = manifest[std.mem.find(u8, manifest, ".commands = .{").?..std.mem.find(u8, manifest, ".hooks = .{").?];
     var hook_count: usize = 0;
     var command_count: usize = 0;
     for (routes) |r| switch (r.kind) {
@@ -442,11 +442,11 @@ test "routes mirror plugin.labelle" {
     };
     try std.testing.expectEqual(hook_count, std.mem.count(u8, hooks, ".id = \""));
     try std.testing.expectEqual(command_count, std.mem.count(u8, commands, ".name = \""));
-    try std.testing.expect(std.mem.indexOf(u8, manifest, ".namespace = \"ios\",") != null);
-    try std.testing.expect(std.mem.indexOf(u8, manifest, "    .target_defaults") == null);
-    try std.testing.expect(std.mem.indexOf(u8, manifest, ".name = \"ios\",") != null);
-    try std.testing.expect(std.mem.indexOf(u8, manifest, ".targets = .{\"ios\"},") != null);
-    try std.testing.expect(std.mem.indexOf(u8, manifest, ".command_contract = \">=1.3.0 <1.7.0\"") != null);
+    try std.testing.expect(std.mem.find(u8, manifest, ".namespace = \"ios\",") != null);
+    try std.testing.expect(std.mem.find(u8, manifest, "    .target_defaults") == null);
+    try std.testing.expect(std.mem.find(u8, manifest, ".name = \"ios\",") != null);
+    try std.testing.expect(std.mem.find(u8, manifest, ".targets = .{\"ios\"},") != null);
+    try std.testing.expect(std.mem.find(u8, manifest, ".command_contract = \">=1.3.0 <1.7.0\"") != null);
 }
 
 test "the vendored decoder is contract 1.6.0, admits the manifest's range, and accepts its own fixtures" {
@@ -456,7 +456,7 @@ test "the vendored decoder is contract 1.6.0, admits the manifest's range, and a
         for (contract.supported_versions) |v| found = found or std.mem.eql(u8, v, wire);
         try std.testing.expect(found);
     }
-    const fixture = if (@import("builtin").os.tag == .windows)
+    const fixture = if (@import("builtin").target.os.tag == .windows)
         @embedFile("provider_contract/projectless-windows.json")
     else
         @embedFile("provider_contract/projectless.json");

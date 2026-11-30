@@ -21,7 +21,7 @@ pub fn run(a: std.mem.Allocator, io: std.Io, argv: []const []const u8, opts: Opt
 
 /// This process's id, for per-process scratch names.
 pub fn pid() u64 {
-    return switch (builtin.os.tag) {
+    return switch (builtin.target.os.tag) {
         .windows => std.os.windows.GetCurrentProcessId(),
         else => @intCast(std.c.getpid()),
     };
@@ -40,7 +40,7 @@ pub fn succeeded(term: std.process.Child.Term) bool {
 pub fn status(term: std.process.Child.Term) u8 {
     return switch (term) {
         .exited => |code| code,
-        .signal, .stopped => |sig| 128 +| @as(u8, @truncate(@intFromEnum(sig))),
+        .signal, .stopped => |sig| 128 +| @as(u8, @truncate(@backingInt(sig))),
         .unknown => 1,
     };
 }
@@ -49,18 +49,18 @@ pub fn status(term: std.process.Child.Term) u8 {
 /// Windows), as an absolute path; null when there is none.
 pub fn findOnPath(a: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map, name: []const u8) !?[]const u8 {
     const path_var = env.get("PATH") orelse env.get("Path") orelse return null;
-    const suffixes: []const []const u8 = if (builtin.os.tag == .windows) &.{ ".exe", ".bat", ".cmd", "" } else &.{""};
+    const suffixes: []const []const u8 = if (builtin.target.os.tag == .windows) &.{ ".exe", ".bat", ".cmd", "" } else &.{""};
     var dirs = std.mem.tokenizeScalar(u8, path_var, std.fs.path.delimiter);
     while (dirs.next()) |dir| {
         for (suffixes) |suffix| {
-            const file = try std.fmt.allocPrint(a, "{s}{s}", .{ name, suffix });
+            const file = try a.print("{s}{s}", .{ name, suffix });
             const candidate = try std.fs.path.join(a, &.{ dir, file });
             const stat = std.Io.Dir.cwd().statFile(io, candidate, .{}) catch continue;
             if (stat.kind != .file) continue;
             // As a shell does: a match it may not execute is passed over, so
             // a later PATH entry can still supply the tool. (Windows decides
             // by the suffix above, PATHEXT-style.)
-            if (builtin.os.tag != .windows) {
+            if (builtin.target.os.tag != .windows) {
                 std.Io.Dir.cwd().access(io, candidate, .{ .execute = true }) catch continue;
             }
             return candidate;
@@ -77,7 +77,7 @@ test "succeeded accepts only a clean zero exit" {
 test "status: the exit code, or 128 + signal" {
     try std.testing.expectEqual(@as(u8, 0), status(.{ .exited = 0 }));
     try std.testing.expectEqual(@as(u8, 3), status(.{ .exited = 3 }));
-    if (builtin.os.tag != .windows) try std.testing.expectEqual(@as(u8, 143), status(.{ .signal = .TERM }));
+    if (builtin.target.os.tag != .windows) try std.testing.expectEqual(@as(u8, 143), status(.{ .signal = .TERM }));
 }
 
 test "a missing executable is an error, not a silent success" {
@@ -97,7 +97,7 @@ test "findOnPath: the first PATH directory that has it; none is null" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const root = try tmp.dir.realPathFileAlloc(io, ".", a);
-    const name = if (builtin.os.tag == .windows) "xcrun.exe" else "xcrun";
+    const name = if (builtin.target.os.tag == .windows) "xcrun.exe" else "xcrun";
     try tmp.dir.createDirPath(io, "one");
     try tmp.dir.createDirPath(io, "two");
     try tmp.dir.writeFile(io, .{ .sub_path = try std.fs.path.join(a, &.{ "two", name }), .data = "", .flags = .{ .permissions = .executable_file } });
@@ -110,7 +110,7 @@ test "findOnPath: the first PATH directory that has it; none is null" {
 }
 
 test "findOnPath: a non-executable match earlier in PATH is passed over" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest; // no execute bit
+    if (builtin.target.os.tag == .windows) return error.SkipZigTest; // no execute bit
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

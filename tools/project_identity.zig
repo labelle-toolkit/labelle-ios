@@ -15,10 +15,15 @@ pub const Error = error{ InvalidProjectFile, OutOfMemory };
 
 /// Parse `project.labelle` source. The result borrows from `a`.
 pub fn parse(a: std.mem.Allocator, source: []const u8) Error!Identity {
-    const z = try a.dupeZ(u8, source);
-    return std.zon.parse.fromSliceAlloc(Identity, a, z, null, .{
+    // `a` owns both the scratch and the result; the diagnostics are unused
+    // (arena-owned, initialised by the parser).
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    return std.zon.parse.fromSlice(Identity, .{
+        .gpa = a,
+        .arena = a,
+        .source = try a.dupeSentinel(u8, source, 0),
+        .diagnostics = &diagnostics,
         .ignore_unknown_fields = true,
-        .free_on_error = false,
     }) catch |err| switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.ParseZon => error.InvalidProjectFile,
@@ -37,7 +42,7 @@ pub fn load(a: std.mem.Allocator, io: std.Io, project_dir: []const u8) !Identity
 /// Null when the key is absent or not an enum literal.
 pub fn backend(source: []const u8) ?[]const u8 {
     var i: usize = 0;
-    while (std.mem.indexOfPos(u8, source, i, ".backend")) |at| {
+    while (std.mem.findPos(u8, source, i, ".backend")) |at| {
         i = at + ".backend".len;
         // `.backend_package` and friends are other keys.
         if (i < source.len and (std.ascii.isAlphanumeric(source[i]) or source[i] == '_')) continue;
