@@ -62,7 +62,7 @@ pub fn backend(source: []const u8) ?[]const u8 {
 
 test "backend: the enum literal of .backend, never .backend_package" {
     try std.testing.expectEqualStrings("sokol", backend(".{ .name = \"x\", .backend = .sokol, .backend_package = .{} }").?);
-    try std.testing.expectEqualStrings("raylib", backend(".{ .backend_package = .{ .name = \"s\" },\n    .backend=.raylib,\n}").?);
+    try std.testing.expectEqualStrings("bgfx", backend(".{ .backend_package = .{ .name = \"s\" },\n    .backend=.bgfx,\n}").?);
     try std.testing.expect(backend(".{ .name = \"x\" }") == null);
     try std.testing.expect(backend(".{ .backend_package = .{} }") == null);
     try std.testing.expect(backend(".{ .backend = \"sokol\" }") == null);

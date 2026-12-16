@@ -503,7 +503,7 @@ test "doctor: an unknown backend warns, a non-macOS host fails at once" {
     defer arena.deinit();
     const a = arena.allocator();
     var fake: Fake = .{ .answers = &healthy };
-    const checks = try detect(a, fake.exec(), .{ .host_macos = true, .in_project = true, .backend = "raylib" });
+    const checks = try detect(a, fake.exec(), .{ .host_macos = true, .in_project = true, .backend = "bgfx" });
     const backend = find(checks, "backend");
     try std.testing.expect(!backend.ok and !backend.required);
     try std.testing.expectEqual(Summary{ .failures = 0, .warnings = 1 }, summarize(checks));
