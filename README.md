@@ -1,5 +1,9 @@
 # labelle-ios
 
+> **Deprecated:** labelle-ios is no longer maintained and will be archived. It
+> supported only the sokol backend, which was removed. A new iOS provider is
+> planned. See [labelle-assembler#913](https://github.com/labelle-toolkit/labelle-assembler/issues/913).
+
 iOS platform package for the Labelle toolkit: the `ios` target provider and
 the `labelle ios` commands for
 [labelle-cli](https://github.com/labelle-toolkit/labelle-cli). It wraps the
